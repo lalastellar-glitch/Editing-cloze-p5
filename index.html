@@ -537,15 +537,12 @@ function isItemMasteredInMod(mod, item) {
   const mArr = store.mastered || [];
   const pScoped = store.progress && store.progress[scoped];
   const pRaw = store.progress && store.progress[raw];
+  // 1. Exact scoped key in mastered or streak >= 4
   if (mArr.includes(scoped)) return true;
   if (pScoped && (pScoped.streak || 0) >= 4) return true;
-  if (mArr.includes(raw)) {
-    if (pScoped && (pScoped.streak || 0) < 4) return false;
-    if (!pRaw || !pRaw.mod || pRaw.mod === mod) return true;
-  }
-  if (pRaw && (pRaw.streak || 0) >= 4 && (!pRaw.mod || pRaw.mod === mod)) {
-    if (!pScoped || (pScoped.streak || 0) >= 4) return true;
-  }
+  // 2. Raw key in mastered or streak >= 4 (unless explicitly tagged to another module)
+  if (mArr.includes(raw) && (!pRaw || !pRaw.mod || pRaw.mod === mod)) return true;
+  if (pRaw && (pRaw.streak || 0) >= 4 && (!pRaw.mod || pRaw.mod === mod)) return true;
   return false;
 }
 
@@ -851,7 +848,17 @@ function buildSessionList() {
       return !store.progress[sk] && !store.progress[k];
     }));
     const notYetDue = shuffleArray(unmasteredPool.filter(item => !reviewDue.includes(item) && !unseen.includes(item)));
-    sessionList = [...shuffleArray(reviewDue), ...unseen, ...notYetDue].slice(0, Math.min(targetCount, unmasteredPool.length));
+    const combined = [...shuffleArray(reviewDue), ...unseen, ...notYetDue];
+    const seenKeys = new Set();
+    sessionList = [];
+    for (const it of combined) {
+      const k = getItemKey(it);
+      if (isItemMasteredInMod(activeApp, it)) continue;
+      if (seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      sessionList.push(it);
+      if (sessionList.length >= targetCount) break;
+    }
   } else {
     sessionList = db;
   }
