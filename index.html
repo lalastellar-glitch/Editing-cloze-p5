@@ -136,9 +136,7 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
 <div class="sub-tabs">
 <button id="tabHome" class="tab-pill active" onclick="exitFocusMode()">🏠 主页</button>
 <button id="tabDaily" class="tab-pill" onclick="changeMode('daily')">Daily Qs</button>
-<button id="tabReview" class="tab-pill" onclick="changeMode('review')">Review (<span id="revCount">0</span>)</button>
 <button id="tabMastered" class="tab-pill" onclick="changeMode('mastered')">🏆 Mastered (<span id="masteredCount">0</span>)</button>
-<button id="tabAll" class="tab-pill" onclick="changeMode('all')">Library</button>
 <button id="tabProgress" class="tab-pill" onclick="changeMode('progress')">📊 History</button>
 <button id="tabCheatsheet" class="tab-pill" onclick="changeMode('cheatsheet')">🔥 Top 5</button>
 </div>
@@ -236,7 +234,6 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
 <div id="qSource" style="font-size:11px; color:#64748b; font-weight:600;"></div>
 <div style="display:flex; gap:4px;">
   <button class="audio-btn" onclick="speakTargetWordOnly()" id="btnSpeakWord" style="display:none; background:#f3e8ff; color:#7e22ce; border-color:#d8b4fe;">🗣️ 听单词</button>
-  <button class="audio-btn" onclick="speakTargetSentence()">🔊 Read British</button>
 </div>
 </div>
 <div style="font-size:11px; color:#64748b; font-weight:600;" id="qInstruction"></div>
@@ -558,6 +555,7 @@ function getAllMasteredRecords() {
   ];
   const records = [];
   const matchedRawKeys = new Set();
+  const matchedScopedKeys = new Set();
   mods.forEach(m => {
     const seenInMod = new Set();
     m.db.forEach(item => {
@@ -566,25 +564,23 @@ function getAllMasteredRecords() {
       if (isItemMasteredInMod(m.key, item) && !seenInMod.has(rawK)) {
         seenInMod.add(rawK);
         matchedRawKeys.add(rawK);
+        matchedScopedKeys.add(scopedK);
         records.push({ modKey: m.key, modLabel: m.label, rawKey: rawK, scopedKey: scopedK, item });
       }
     });
   });
-  // Also include any legacy/orphan mastered keys OR progress keys with streak >= 4
-  const matchedScopedKeys = new Set(records.map(r => r.scopedKey));
+  // Only include genuinely orphan keys (not already matched to any module)
   const extraKeys = new Set(store.mastered || []);
   Object.keys(store.progress || {}).forEach(pk => {
     if (store.progress[pk] && (store.progress[pk].streak || 0) >= 4) extraKeys.add(pk);
   });
   extraKeys.forEach(k => {
-    if (!matchedRawKeys.has(k) && !matchedScopedKeys.has(k)) {
-      const parts = k.split('::');
+    const parts = k.split('::');
+    const dispWord = parts.length > 1 ? parts.slice(1).join('::') : k;
+    if (!matchedScopedKeys.has(k) && !matchedRawKeys.has(k) && !matchedRawKeys.has(dispWord)) {
       const mKey = parts.length > 1 ? parts[0] : 'other';
       const labelMap = { editing: 'Editing', grammar: 'Grammar', vocab: 'Vocabulary', vcloze: 'Vocab Cloze', gcloze: 'Grammar Cloze', passage: 'Passage Cloze', st: 'S&T', other: 'Mastered' };
-      const dispWord = parts.length > 1 ? parts.slice(1).join('::') : k;
-      if (!matchedRawKeys.has(dispWord)) {
-        records.push({ modKey: labelMap[mKey] ? mKey : 'other', modLabel: labelMap[mKey] || 'Mastered', rawKey: dispWord, scopedKey: k, item: { word: dispWord, sent: '' } });
-      }
+      records.push({ modKey: labelMap[mKey] ? mKey : 'other', modLabel: labelMap[mKey] || 'Mastered', rawKey: dispWord, scopedKey: k, item: { word: dispWord, sent: '' } });
     }
   });
   return records;
@@ -908,11 +904,11 @@ function changeMode(mode) {
   currentMode = mode;
   currentIdx = 0;
   buildSessionList();
-  ['tabHome', 'tabDaily', 'tabReview', 'tabMastered', 'tabAll', 'tabProgress', 'tabCheatsheet'].forEach(t => {
+  ['tabHome', 'tabDaily', 'tabMastered', 'tabProgress', 'tabCheatsheet'].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.remove('active');
   });
-  const tabMap = { daily: 'tabDaily', review: 'tabReview', mastered: 'tabMastered', all: 'tabAll', progress: 'tabProgress', cheatsheet: 'tabCheatsheet' };
+  const tabMap = { daily: 'tabDaily', review: mastered: 'tabMastered', all: progress: 'tabProgress', cheatsheet: 'tabCheatsheet' };
   if (tabMap[mode] && document.getElementById(tabMap[mode])) {
     document.getElementById(tabMap[mode]).classList.add('active');
   }
@@ -2119,7 +2115,7 @@ function enterFocusMode() {
 
 function exitFocusMode() {
   isFocusMode = false;
-  ['tabHome', 'tabDaily', 'tabReview', 'tabMastered', 'tabAll', 'tabProgress', 'tabCheatsheet'].forEach(t => {
+  ['tabHome', 'tabDaily', 'tabMastered', 'tabProgress', 'tabCheatsheet'].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.remove('active');
   });
