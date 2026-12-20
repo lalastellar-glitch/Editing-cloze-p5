@@ -834,18 +834,24 @@ function shuffleArray(arr) {
 function buildSessionList() {
   const db = getDB();
   const targetCount = getDailyQuota();
+  const unmasteredPool = db.filter(item => !isItemMasteredInMod(activeApp, item));
   if (currentMode === 'review') {
-    const due = db.filter(item => store.inReview.includes(getItemKey(item)));
-    sessionList = due.length > 0 ? shuffleArray(due) : shuffleArray(db).slice(0, targetCount);
+    const due = unmasteredPool.filter(item => store.inReview.includes(getItemKey(item)) || store.inReview.includes(getScopedItemKey(activeApp, item)));
+    sessionList = due.length > 0 ? shuffleArray(due) : shuffleArray(unmasteredPool).slice(0, targetCount);
   } else if (currentMode === 'daily') {
-    const reviewDue = db.filter(item => {
+    const reviewDue = unmasteredPool.filter(item => {
       const k = getItemKey(item);
-      const p = store.progress[k];
-      return p && (!p.nextDue || p.nextDue <= todayStr) && p.streak < 4;
+      const sk = getScopedItemKey(activeApp, item);
+      const p = store.progress[sk] || store.progress[k];
+      return p && (!p.nextDue || p.nextDue <= todayStr) && (p.streak || 0) < 4;
     });
-    const unseen = shuffleArray(db.filter(item => !store.progress[getItemKey(item)] && !store.mastered.includes(getItemKey(item))));
-    const rest = shuffleArray(db.filter(item => !reviewDue.includes(item) && !unseen.includes(item)));
-    sessionList = [...shuffleArray(reviewDue), ...unseen, ...rest].slice(0, Math.min(targetCount, db.length));
+    const unseen = shuffleArray(unmasteredPool.filter(item => {
+      const k = getItemKey(item);
+      const sk = getScopedItemKey(activeApp, item);
+      return !store.progress[sk] && !store.progress[k];
+    }));
+    const notYetDue = shuffleArray(unmasteredPool.filter(item => !reviewDue.includes(item) && !unseen.includes(item)));
+    sessionList = [...shuffleArray(reviewDue), ...unseen, ...notYetDue].slice(0, Math.min(targetCount, unmasteredPool.length));
   } else {
     sessionList = db;
   }
