@@ -142,6 +142,7 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
 </div>
 
 <div id="sectionDirectory" style="margin-bottom:14px;">
+  <div id="streakCard" class="card" style="margin-bottom:14px; padding:14px; border:1.5px solid #fed7aa; background:linear-gradient(135deg, #fff7ed 0%, #ffffff 100%);"></div>
   <div style="font-size:16px; font-weight:900; color:#0f172a; margin-bottom:10px;">Pick a section</div>
   <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
     <div onclick="switchApp('editing')" class="card" style="margin:0; padding:14px; cursor:pointer; border:1.5px solid #e9d5ff; background:linear-gradient(135deg, #faf5ff 0%, #fff 100%);">
@@ -357,6 +358,17 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
     </div>
   </div>
 
+  <div class="card" style="border:1.5px solid #bae6fd; background:linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%);">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div>
+        <div style="font-size:14px; font-weight:900; color:#0369a1;">❄️ 冰冻复活卡 (Streak Freeze)</div>
+        <div style="font-size:11.5px; color:#475569; margin-top:2px;">漏打 1 天自动保住连胜 · 每轮 14/30 天冲刺最多使用 1 次</div>
+        <div id="shopFreezeStatus" style="font-size:12px; font-weight:800; color:#0284c7; margin-top:4px;">当前持有：0 张</div>
+      </div>
+      <button id="btnBuyFreezeShop" onclick="buyStreakFreeze()" style="background:#0284c7; color:#fff; border:none; border-radius:10px; padding:9px 14px; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap;">25 ⭐ 兑换 1 张</button>
+    </div>
+  </div>
+
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <h3 style="margin:0; font-size:15px; font-weight:800; color:#0f172a;">🌟 常用心愿快捷列表（可自定义增删）</h3>
@@ -518,7 +530,15 @@ let sessionSeconds = 0;
 // Focus Timer variables
 
 
-const todayStr = new Date().toISOString().split('T')[0];
+function getLocalDateStr(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+const todayStr = getLocalDateStr(0);
 const EBBINGHAUS_DAYS = [1, 3, 7, 21];
 
 function getItemKey(item) { return item.word ? item.word : (item.id || item.sent); }
@@ -528,18 +548,95 @@ function getScopedItemKey(mod, item) {
   return mod ? `${mod}::${base}` : base;
 }
 
+function isMcqItem(item) {
+  return !!(item && Array.isArray(item.options) && item.options.length > 0);
+}
+
+function getMasterTarget(item) {
+  return isMcqItem(item) ? 2 : 4;
+}
+
+const DAILY_SESSION_KEY = 'portal_english_daily_sessions_v1';
+const LAST_VIEW_KEY = 'portal_english_last_view_v1';
+
+function getSessionItemId(item) {
+  if (!item) return '';
+  return `${item.id || ''}|${item.word || ''}|${(item.sent || item.orig || item.title || '').slice(0, 80)}`;
+}
+
+function saveDailySession() {
+  if (currentMode !== 'daily' || !sessionList || sessionList.length === 0) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(DAILY_SESSION_KEY) || '{}');
+    all[activeApp] = {
+      date: todayStr,
+      yearFilter: yearFilter,
+      keys: sessionList.map(getSessionItemId),
+      idx: currentIdx
+    };
+    localStorage.setItem(DAILY_SESSION_KEY, JSON.stringify(all));
+  } catch(e) {}
+}
+
+function loadDailySession(app) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DAILY_SESSION_KEY) || '{}');
+    const saved = all[app];
+    if (!saved || saved.date !== todayStr || saved.yearFilter !== yearFilter || !Array.isArray(saved.keys) || saved.keys.length === 0) {
+      return false;
+    }
+    const db = getDB();
+    const lookup = new Map();
+    db.forEach(item => lookup.set(getSessionItemId(item), item));
+    const restored = [];
+    for (const k of saved.keys) {
+      if (lookup.has(k)) restored.push(lookup.get(k));
+    }
+    if (restored.length === 0) return false;
+    sessionList = restored;
+    currentIdx = Math.min(Math.max(0, saved.idx || 0), restored.length - 1);
+    return true;
+  } catch(e) {
+    return false;
+  }
+}
+
+function clearDailySession(app) {
+  try {
+    if (!app) {
+      localStorage.removeItem(DAILY_SESSION_KEY);
+    } else {
+      const all = JSON.parse(localStorage.getItem(DAILY_SESSION_KEY) || '{}');
+      delete all[app];
+      localStorage.setItem(DAILY_SESSION_KEY, JSON.stringify(all));
+    }
+  } catch(e) {}
+}
+
+function saveLastView(inFocus) {
+  try {
+    localStorage.setItem(LAST_VIEW_KEY, JSON.stringify({
+      date: todayStr,
+      app: activeApp,
+      mode: currentMode,
+      inFocus: !!inFocus
+    }));
+  } catch(e) {}
+}
+
 function isItemMasteredInMod(mod, item) {
+  const target = getMasterTarget(item);
   const scoped = getScopedItemKey(mod, item);
   const raw = getItemKey(item);
   const mArr = store.mastered || [];
   const pScoped = store.progress && store.progress[scoped];
   const pRaw = store.progress && store.progress[raw];
-  // 1. Exact scoped key in mastered or streak >= 4
+  // 1. Exact scoped key in mastered or streak >= target (MCQ: 2, Typing: 4)
   if (mArr.includes(scoped)) return true;
-  if (pScoped && (pScoped.streak || 0) >= 4) return true;
-  // 2. Raw key in mastered or streak >= 4 (unless explicitly tagged to another module)
+  if (pScoped && (pScoped.streak || 0) >= target) return true;
+  // 2. Raw key in mastered or streak >= target (unless explicitly tagged to another module)
   if (mArr.includes(raw) && (!pRaw || !pRaw.mod || pRaw.mod === mod)) return true;
-  if (pRaw && (pRaw.streak || 0) >= 4 && (!pRaw.mod || pRaw.mod === mod)) return true;
+  if (pRaw && (pRaw.streak || 0) >= target && (!pRaw.mod || pRaw.mod === mod)) return true;
   return false;
 }
 
@@ -627,6 +724,7 @@ function loadInitialStore() {
       if (old.mistakeHistory) s.mistakeHistory = [...(s.mistakeHistory||[]), ...old.mistakeHistory];
       if (old.rewards) s.rewards = old.rewards;
       if (old.redemptions) s.redemptions = old.redemptions;
+      if (old.streak) s.streak = { ...(s.streak || {}), ...old.streak };
     } catch(e) {}
   });
   return {
@@ -638,6 +736,7 @@ function loadInitialStore() {
     mistakeHistory: s.mistakeHistory || [],
     rewards: s.rewards || DEFAULT_REWARDS,
     redemptions: s.redemptions || [],
+    streak: s.streak || { current: 0, best: 0, lastActiveDate: null, freezeCards: 0, freezesUsedInCycle: 0, claimed14: false, claimed30: false, frozenDates: [] },
     quotas: s.quotas || { editing: 20, grammar: 15, vocab: 15, vcloze: 20, gcloze: 20, passage: 3, st: 5 }
   };
 }
@@ -654,12 +753,38 @@ function applyCloudSnapshotEN(val, allowPushLocalIfEmpty) {
     if (Array.isArray(val.mastered)) store.mastered = Array.from(new Set([...store.mastered, ...val.mastered]));
     if (Array.isArray(val.inReview)) store.inReview = Array.from(new Set([...store.inReview, ...val.inReview]));
     if (val.progress) store.progress = { ...store.progress, ...val.progress };
-    if (val.dailyLogs) store.dailyLogs = { ...store.dailyLogs, ...val.dailyLogs };
+    if (val.dailyLogs) {
+      Object.keys(val.dailyLogs).forEach(dt => {
+        const localLg = store.dailyLogs[dt] || {};
+        const cloudLg = val.dailyLogs[dt] || {};
+        const mergedByApp = { ...(localLg.byApp || {}) };
+        if (cloudLg.byApp) {
+          Object.keys(cloudLg.byApp).forEach(k => {
+            mergedByApp[k] = Math.max(mergedByApp[k] || 0, cloudLg.byApp[k] || 0);
+          });
+        }
+        store.dailyLogs[dt] = {
+          ...localLg,
+          ...cloudLg,
+          done: Math.max(localLg.done || 0, cloudLg.done || 0),
+          firstTryCorrect: Math.max(localLg.firstTryCorrect || 0, cloudLg.firstTryCorrect || 0),
+          chineseDone: !!(localLg.chineseDone || cloudLg.chineseDone),
+          byApp: mergedByApp
+        };
+      });
+    }
     if (Array.isArray(val.mistakeHistory) && val.mistakeHistory.length > store.mistakeHistory.length) {
       store.mistakeHistory = val.mistakeHistory;
     }
     if (Array.isArray(val.rewards)) store.rewards = val.rewards;
     if (Array.isArray(val.redemptions)) store.redemptions = val.redemptions;
+    if (val.streak) {
+      store.streak = {
+        current: 0, best: 0, lastActiveDate: null, freezeCards: 0, freezesUsedInCycle: 0, claimed14: false, claimed30: false, frozenDates: [],
+        ...store.streak,
+        ...val.streak
+      };
+    }
   } else {
     if (store.stars === null) store.stars = 0;
     if (allowPushLocalIfEmpty) syncStore();
@@ -730,7 +855,8 @@ function syncStore() {
       dailyLogs: store.dailyLogs,
       mistakeHistory: store.mistakeHistory.slice(-100),
       rewards: store.rewards,
-      redemptions: store.redemptions
+      redemptions: store.redemptions,
+      streak: store.streak
     };
     if (typeof store.stars === 'number') {
       payload.stars = Math.round(store.stars * 10) / 10;
@@ -797,12 +923,14 @@ function getDailyQuota() {
 
 function updateQuota(mod, val) {
   store.quotas[mod] = parseInt(val, 10);
+  clearDailySession();
   saveToLocalStorage();
   updateStats();
 }
 
 function setYearFilter(yr) {
   yearFilter = yr;
+  clearDailySession();
   ['All', '2023', '2024', '2025'].forEach(y => {
     const btn = document.getElementById('btnY' + y);
     if (btn) {
@@ -832,26 +960,54 @@ function buildSessionList() {
     const due = unmasteredPool.filter(item => store.inReview.includes(getItemKey(item)) || store.inReview.includes(getScopedItemKey(activeApp, item)));
     sessionList = due.length > 0 ? shuffleArray(due) : shuffleArray(unmasteredPool).slice(0, targetCount);
   } else if (currentMode === 'daily') {
-    const reviewDue = unmasteredPool.filter(item => {
+    const wrongDue = [];
+    const reviewDue = [];
+    const unseen = [];
+    const notYetDue = [];
+    const doneRightToday = [];
+
+    unmasteredPool.forEach(item => {
       const k = getItemKey(item);
       const sk = getScopedItemKey(activeApp, item);
       const p = store.progress[sk] || store.progress[k];
-      return p && (!p.nextDue || p.nextDue <= todayStr) && (p.streak || 0) < 4;
+      const target = getMasterTarget(item);
+      const inRev = store.inReview.includes(sk) || store.inReview.includes(k);
+
+      if (!p) {
+        if (inRev) wrongDue.push(item);
+        else unseen.push(item);
+        return;
+      }
+      // Answered right today: push to very end so MCQ doesn't repeat on the same day
+      if (p.lastRightDate === todayStr) {
+        doneRightToday.push(item);
+        return;
+      }
+      // Mistakes always come first in the next practice
+      if (inRev || ((p.mistakes || 0) > 0 && (p.streak || 0) === 0)) {
+        wrongDue.push(item);
+      } else if ((!p.nextDue || p.nextDue <= todayStr) && (p.streak || 0) < target) {
+        reviewDue.push(item);
+      } else {
+        notYetDue.push(item);
+      }
     });
-    const unseen = shuffleArray(unmasteredPool.filter(item => {
-      const k = getItemKey(item);
-      const sk = getScopedItemKey(activeApp, item);
-      return !store.progress[sk] && !store.progress[k];
-    }));
-    const notYetDue = shuffleArray(unmasteredPool.filter(item => !reviewDue.includes(item) && !unseen.includes(item)));
-    const combined = [...shuffleArray(reviewDue), ...unseen, ...notYetDue];
+
+    // For MCQ, only fall back to doneRightToday if nothing else is available
+    const combined = [
+      ...shuffleArray(wrongDue),
+      ...shuffleArray(reviewDue),
+      ...shuffleArray(unseen),
+      ...shuffleArray(notYetDue),
+      ...shuffleArray(doneRightToday)
+    ];
     const seenKeys = new Set();
     sessionList = [];
     for (const it of combined) {
-      const k = getItemKey(it);
+      const uid = getSessionItemId(it);
       if (isItemMasteredInMod(activeApp, it)) continue;
-      if (seenKeys.has(k)) continue;
-      seenKeys.add(k);
+      if (seenKeys.has(uid)) continue;
+      seenKeys.add(uid);
       sessionList.push(it);
       if (sessionList.length >= targetCount) break;
     }
@@ -868,12 +1024,14 @@ function getActiveList() {
 function previewPrevQuestion() {
   const list = getActiveList();
   currentIdx = (currentIdx - 1 + list.length) % list.length;
+  saveDailySession();
   renderQuestion();
 }
 
 function previewNextQuestion() {
   const list = getActiveList();
   currentIdx = (currentIdx + 1) % list.length;
+  saveDailySession();
   renderQuestion();
 }
 
@@ -888,22 +1046,29 @@ function toggleDictationMode() {
 function switchApp(app) {
   activeApp = app;
   currentMode = 'daily';
-  currentIdx = 0;
   enterFocusMode();
-  const btnId = 'sw' + (app === 'vcloze' ? 'VCloze' : (app === 'gcloze' ? 'GCloze' : app.charAt(0).toUpperCase() + app.slice(1)));
   const actBtn = document.getElementById('actionBtn');
   if (actBtn) actBtn.className = 'btn ' + app;
   const qCount = getDailyQuota();
   const tabDaily = document.getElementById('tabDaily');
   if (tabDaily) tabDaily.innerText = `Daily ${qCount} Qs`;
-  buildSessionList();
   changeMode('daily');
 }
 
 function changeMode(mode) {
   currentMode = mode;
-  currentIdx = 0;
-  buildSessionList();
+  if (mode === 'daily') {
+    if (!loadDailySession(activeApp)) {
+      currentIdx = 0;
+      buildSessionList();
+      saveDailySession();
+    }
+    saveLastView(true);
+  } else {
+    currentIdx = 0;
+    buildSessionList();
+    if (mode === 'review') saveLastView(true);
+  }
   ['tabHome', 'tabDaily', 'tabMastered', 'tabProgress', 'tabCheatsheet'].forEach(t => {
     const el = document.getElementById(t);
     if (el) el.classList.remove('active');
@@ -945,7 +1110,17 @@ function changeMode(mode) {
 }
 
 function renderRewardsPanel() {
+  ensureTodayLog();
   document.getElementById('rewardStarBalance').innerText = `${Math.round((store.stars || 0) * 10) / 10} ⭐`;
+  const sf = document.getElementById('shopFreezeStatus');
+  if (sf) sf.innerText = `当前持有：${store.streak.freezeCards || 0} 张（本轮已用 ${store.streak.freezesUsedInCycle || 0}/1 次）`;
+  const bf = document.getElementById('btnBuyFreezeShop');
+  if (bf) {
+    const canBuy = (store.stars || 0) >= 25;
+    bf.disabled = !canBuy;
+    bf.style.opacity = canBuy ? '1' : '0.5';
+    bf.style.cursor = canBuy ? 'pointer' : 'not-allowed';
+  }
   const directInp = document.getElementById('directStarInput');
   if (directInp) directInp.value = Math.round((store.stars || 0) * 10) / 10;
 
@@ -1373,16 +1548,21 @@ function renderCheatsheetPanel() {
   container.innerHTML = html;
 }
 
-function renderEbbinghausBar(key) {
+function renderEbbinghausBar(key, itemObj) {
   const bar = document.getElementById('ebbinghausBar');
-  const p = store.progress[key];
+  const item = itemObj || currentQuestion;
+  const sk = item ? getScopedItemKey(activeApp, item) : key;
+  const p = (store.progress && (store.progress[sk] || store.progress[key])) || null;
   const streak = p ? (p.streak || 0) : 0;
-  const labels = ['Day 1', 'Day 3', 'Day 7', 'Day 21 🏆'];
+  const isMcq = isMcqItem(item);
+  const labels = isMcq
+    ? ['第 1 轮首次答对', '第 2 轮首次答对 🏆']
+    : ['Day 1', 'Day 3', 'Day 7', 'Day 21 🏆'];
   let html = '';
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < labels.length; i++) {
     let cls = 'eb-step';
     let icon = '🔒';
-    if (i === 2) cls += ' strict';
+    if (isMcq || i === 2) cls += ' strict';
     if (streak > i) { cls += ' done'; icon = '✅'; }
     else if (streak === i) { cls += ' current'; icon = '🎯'; }
     html += `<div class="${cls}">${icon} ${labels[i]}</div>`;
@@ -1602,12 +1782,263 @@ function speakTargetSentence() {
 
 function ensureTodayLog() {
   if (!store.dailyLogs[todayStr]) {
-    store.dailyLogs[todayStr] = { done: 0, firstTryCorrect: 0, byApp: { editing: 0, grammar: 0, vocab: 0, passage: 0, vcloze: 0, gcloze: 0, st: 0 } };
+    store.dailyLogs[todayStr] = { done: 0, firstTryCorrect: 0, chineseDone: false, byApp: { editing: 0, grammar: 0, vocab: 0, passage: 0, vcloze: 0, gcloze: 0, st: 0 } };
   }
   if (!store.dailyLogs[todayStr].byApp) store.dailyLogs[todayStr].byApp = { editing: 0, grammar: 0, vocab: 0, passage: 0, vcloze: 0, gcloze: 0, st: 0 };
+  if (!store.streak) {
+    store.streak = { current: 0, best: 0, lastActiveDate: null, freezeCards: 0, freezesUsedInCycle: 0, claimed14: false, claimed30: false, frozenDates: [] };
+  }
+  if (!Array.isArray(store.streak.frozenDates)) store.streak.frozenDates = [];
+}
+
+function getDateOffsetStr(daysOffset) {
+  const d = new Date(todayStr + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + daysOffset);
+  return d.toISOString().split('T')[0];
+}
+
+function daysBetweenDates(d1Str, d2Str) {
+  if (!d1Str || !d2Str) return 999;
+  const a = new Date(d1Str + 'T12:00:00Z');
+  const b = new Date(d2Str + 'T12:00:00Z');
+  return Math.round((b - a) / 86400000);
+}
+
+function getTodayEnglishSectionsDone() {
+  ensureTodayLog();
+  const byApp = store.dailyLogs[todayStr].byApp || {};
+  const names = { editing: 'Editing', grammar: 'Grammar', vocab: 'Vocab', passage: 'Passage', vcloze: 'V-Cloze', gcloze: 'G-Cloze', st: 'S&T' };
+  const doneList = [];
+  Object.keys(names).forEach(k => {
+    if ((byApp[k] || 0) > 0) doneList.push(names[k]);
+  });
+  return doneList;
+}
+
+let streakNoticeMsg = '';
+
+function evaluateStreak(shouldSync) {
+  ensureTodayLog();
+  const st = store.streak;
+  let changed = false;
+
+  // 1. Check if yesterday was missed
+  if (st.lastActiveDate && st.lastActiveDate < todayStr && (st.current || 0) > 0) {
+    const gap = daysBetweenDates(st.lastActiveDate, todayStr);
+    if (gap === 2) {
+      // Missed exactly 1 day (yesterday)
+      if ((st.freezeCards || 0) >= 1 && (st.freezesUsedInCycle || 0) < 1) {
+        const yest = getDateOffsetStr(-1);
+        st.freezeCards -= 1;
+        st.freezesUsedInCycle = (st.freezesUsedInCycle || 0) + 1;
+        st.lastActiveDate = yest;
+        if (!st.frozenDates.includes(yest)) st.frozenDates.push(yest);
+        streakNoticeMsg = `❄️ 昨天漏打，已自动消耗 1 张冰冻卡保住 ${st.current} 天连胜！（本轮冰冻额度已用 1/1）`;
+        changed = true;
+      } else {
+        st.current = 0;
+        st.freezesUsedInCycle = 0;
+        st.claimed14 = false;
+        st.claimed30 = false;
+        streakNoticeMsg = `💔 昨天漏打且无可用冰冻卡（或本轮已用完1次），连胜已重新计数，加油再冲 14 天！`;
+        changed = true;
+      }
+    } else if (gap >= 3) {
+      st.current = 0;
+      st.freezesUsedInCycle = 0;
+      st.claimed14 = false;
+      st.claimed30 = false;
+      changed = true;
+    }
+  }
+
+  // 2. Check if today's goal is met: Chinese + >= 2 English sections
+  const enDone = getTodayEnglishSectionsDone();
+  const chDone = !!store.dailyLogs[todayStr].chineseDone;
+  if (chDone && enDone.length >= 2 && st.lastActiveDate !== todayStr) {
+    st.current = (st.current || 0) + 1;
+    st.lastActiveDate = todayStr;
+    if (st.current > (st.best || 0)) st.best = st.current;
+    streakNoticeMsg = `🎉 今日双语打卡完成！连续打卡已达 ${st.current} 天！`;
+    changed = true;
+  }
+
+  if (changed && shouldSync) {
+    syncStore();
+  }
+}
+
+function toggleChineseCheckin() {
+  ensureTodayLog();
+  const cur = !!store.dailyLogs[todayStr].chineseDone;
+  if (cur) {
+    if (!confirm('今天已标记「华文闯关完成」，确定要取消今天的华文打卡吗？')) return;
+    store.dailyLogs[todayStr].chineseDone = false;
+    if (store.streak.lastActiveDate === todayStr) {
+      store.streak.current = Math.max(0, (store.streak.current || 1) - 1);
+      store.streak.lastActiveDate = store.streak.current > 0 ? getDateOffsetStr(-1) : null;
+    }
+  } else {
+    store.dailyLogs[todayStr].chineseDone = true;
+  }
+  evaluateStreak(false);
+  syncStore();
+  renderStreakCard();
+  updateStats();
+}
+
+function buyStreakFreeze() {
+  ensureTodayLog();
+  const cost = 25;
+  if ((store.stars || 0) < cost) {
+    alert(`星星不足哦！兑换 1 张冰冻复活卡需要 ${cost} ⭐，目前余额 ${Math.round((store.stars || 0) * 10) / 10} ⭐。`);
+    return;
+  }
+  if (!confirm(`确定消耗 25 ⭐ 兑换 1 张「❄️ 冰冻复活卡」吗？\n（注意：每轮 14/30 天冲刺中间最多可使用 1 次）`)) return;
+  store.stars = Math.round(((store.stars || 0) - cost) * 10) / 10;
+  store.streak.freezeCards = (store.streak.freezeCards || 0) + 1;
+  store.redemptions = store.redemptions || [];
+  store.redemptions.unshift({ title: '❄️ 冰冻复活卡 (Streak Freeze) ×1', cost: cost, date: new Date().toLocaleDateString() });
+  syncStore();
+  renderStreakCard();
+  updateStats();
+  if (currentMode === 'rewards') renderRewardsPanel();
+  alert(`✅ 兑换成功！当前持有 ${store.streak.freezeCards} 张冰冻复活卡 ❄️`);
+}
+
+function claimStreakMilestone(days) {
+  ensureTodayLog();
+  const st = store.streak;
+  if (days === 14) {
+    if ((st.current || 0) < 14 || st.claimed14) return;
+    if (!confirm('🎉 恭喜达成 14 天连续打卡！\n确认领取奖励：「🃏 1 包卡牌」并记入兑换记录吗？')) return;
+    st.claimed14 = true;
+    store.redemptions = store.redemptions || [];
+    store.redemptions.unshift({ title: '🔥 14天连续打卡奖励：1 包卡牌', cost: 0, date: new Date().toLocaleDateString() });
+    syncStore();
+    renderStreakCard();
+    updateStats();
+    alert('🏆 已领取 14 天奖励「🃏 1 包卡牌」！请找爸爸妈妈拆卡吧！');
+  } else if (days === 30) {
+    if ((st.current || 0) < 30 || st.claimed30) return;
+    if (!confirm('👑 恭喜达成 30 天超级连续打卡！\n确认领取奖励：「🃏 1 包卡牌 + 50 ⭐」吗？（50颗星星将自动入账！）')) return;
+    st.claimed30 = true;
+    store.stars = Math.round(((store.stars || 0) + 50) * 10) / 10;
+    store.redemptions = store.redemptions || [];
+    store.redemptions.unshift({ title: '👑 30天连续打卡大奖：1 包卡牌 + 50⭐', cost: 0, date: new Date().toLocaleDateString() });
+    syncStore();
+    renderStreakCard();
+    updateStats();
+    alert('👑 太厉害了！50 ⭐ 已自动加到你的星星余额，快找爸爸妈妈领取 1 包卡牌吧！');
+  }
+}
+
+function startNewStreakCycle() {
+  ensureTodayLog();
+  if (!confirm('确认开启新一轮 14/30 天连续打卡挑战吗？\n（最高纪录与现有星星、未使用的冰冻卡都会保留！）')) return;
+  store.streak.current = 0;
+  store.streak.lastActiveDate = null;
+  store.streak.freezesUsedInCycle = 0;
+  store.streak.claimed14 = false;
+  store.streak.claimed30 = false;
+  streakNoticeMsg = '🚀 新一轮 14/30 天冲刺已开启，加油！';
+  syncStore();
+  renderStreakCard();
+}
+
+function promptParentStreakEdit() {
+  ensureTodayLog();
+  const st = store.streak;
+  const input = prompt(
+    `⚙️ 家长打卡微调\n当前连胜：${st.current} 天 | 冰冻卡：${st.freezeCards} 张 | 本轮已用冰冻：${st.freezesUsedInCycle}/1 次\n\n如需直接修改连胜天数，请输入新的天数（0-99），取消则不修改：`,
+    String(st.current || 0)
+  );
+  if (input === null) return;
+  const num = parseInt(input.trim(), 10);
+  if (isNaN(num) || num < 0) {
+    alert('请输入有效的非负整数！');
+    return;
+  }
+  st.current = num;
+  if (num > (st.best || 0)) st.best = num;
+  st.lastActiveDate = num > 0 ? todayStr : null;
+  if (num < 14) st.claimed14 = false;
+  if (num < 30) st.claimed30 = false;
+  syncStore();
+  renderStreakCard();
+  updateStats();
+}
+
+function renderStreakCard() {
+  const el = document.getElementById('streakCard');
+  if (!el) return;
+  ensureTodayLog();
+  const st = store.streak;
+  const cur = st.current || 0;
+  const best = st.best || 0;
+  const enList = getTodayEnglishSectionsDone();
+  const chDone = !!store.dailyLogs[todayStr].chineseDone;
+  const todayComplete = (st.lastActiveDate === todayStr);
+  const pct = Math.min(100, Math.round((cur / 30) * 100));
+  const flame = cur >= 30 ? '👑' : (cur >= 14 ? '💜' : (cur > 0 ? '🔥' : '🕯️'));
+
+  const canClaim14 = cur >= 14 && !st.claimed14;
+  const canClaim30 = cur >= 30 && !st.claimed30;
+
+  const btn14 = st.claimed14
+    ? `<span style="font-size:11px; font-weight:800; color:#059669; background:#dcfce7; padding:5px 8px; border-radius:8px;">✅ 14天已领</span>`
+    : (canClaim14
+      ? `<button onclick="claimStreakMilestone(14)" style="background:#ea580c; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:11.5px; font-weight:800; cursor:pointer; box-shadow:0 2px 5px rgba(234,88,12,0.3);">🎁 领取14天：1包卡牌</button>`
+      : `<span style="font-size:11px; font-weight:700; color:#9a3412; background:#ffedd5; padding:5px 8px; border-radius:8px;">🔒 14天：🃏1包卡牌</span>`);
+
+  const btn30 = st.claimed30
+    ? `<button onclick="startNewStreakCycle()" style="background:#4f46e5; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:11px; font-weight:800; cursor:pointer;">🔄 30天已领 · 开启新一轮</button>`
+    : (canClaim30
+      ? `<button onclick="claimStreakMilestone(30)" style="background:#7e22ce; color:#fff; border:none; border-radius:8px; padding:6px 10px; font-size:11.5px; font-weight:800; cursor:pointer; box-shadow:0 2px 5px rgba(126,34,206,0.3);">👑 领取30天：1包卡牌+50⭐</button>`
+      : `<span style="font-size:11px; font-weight:700; color:#6b21a8; background:#f3e8ff; padding:5px 8px; border-radius:8px;">🔒 30天：🃏1包卡牌+50⭐</span>`);
+
+  el.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span style="font-size:20px;">${flame}</span>
+        <div>
+          <div style="font-size:15px; font-weight:900; color:#9a3412;">连续打卡 <span style="font-size:18px; color:#ea580c;">${cur}</span> 天 ${todayComplete ? '<span style="font-size:11px; background:#dcfce7; color:#15803d; padding:2px 6px; border-radius:6px; margin-left:4px;">今日已点亮 ✓</span>' : ''}</div>
+          <div style="font-size:11px; color:#78716c; font-weight:700;">最高纪录 ${best} 天 · ❄️ 冰冻卡 ${st.freezeCards || 0} 张（本轮已用 ${st.freezesUsedInCycle || 0}/1 次）</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:4px;">
+        <button onclick="buyStreakFreeze()" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; border-radius:8px; padding:4px 8px; font-size:11px; font-weight:800; cursor:pointer;">❄️ 25⭐买冰冻卡</button>
+        <button onclick="promptParentStreakEdit()" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; border-radius:8px; padding:4px 7px; font-size:11px; font-weight:700; cursor:pointer;" title="家长补签/调整天数">⚙️</button>
+      </div>
+    </div>
+
+    ${streakNoticeMsg ? `<div style="background:#fef3c7; border:1px solid #fcd34d; color:#92400e; font-size:11.5px; font-weight:700; padding:6px 10px; border-radius:8px; margin-bottom:8px;">${streakNoticeMsg}</div>` : ''}
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+      <button onclick="toggleChineseCheckin()" style="text-align:left; padding:8px 10px; border-radius:10px; border:1.5px solid ${chDone ? '#86efac' : '#cbd5e1'}; background:${chDone ? '#ecfdf5' : '#ffffff'}; cursor:pointer;">
+        <div style="font-size:11px; font-weight:800; color:${chDone ? '#15803d' : '#334155'};">${chDone ? '✅' : '⬜'} 🇨🇳 华文闯关</div>
+        <div style="font-size:10.5px; color:${chDone ? '#16a34a' : '#64748b'}; margin-top:2px;">${chDone ? '今日已完成打卡' : '完成后点此打卡'}</div>
+      </button>
+      <div style="padding:8px 10px; border-radius:10px; border:1.5px solid ${enList.length >= 2 ? '#86efac' : '#cbd5e1'}; background:${enList.length >= 2 ? '#ecfdf5' : '#ffffff'};">
+        <div style="font-size:11px; font-weight:800; color:${enList.length >= 2 ? '#15803d' : '#334155'};">${enList.length >= 2 ? '✅' : '⏳'} 🇬🇧 英文项目 (${Math.min(enList.length, 2)}/2)</div>
+        <div style="font-size:10.5px; color:${enList.length >= 2 ? '#16a34a' : '#64748b'}; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${enList.length > 0 ? enList.join(' + ') : '至少练习 2 个英文板块'}</div>
+      </div>
+    </div>
+
+    <div style="background:#fed7aa; height:8px; border-radius:99px; overflow:hidden; position:relative; margin-bottom:8px;">
+      <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, #f97316, #7e22ce); border-radius:99px; transition:width 0.3s;"></div>
+      <div style="position:absolute; left:46.6%; top:0; bottom:0; width:2px; background:#ffffff;"></div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+      ${btn14}
+      ${btn30}
+    </div>
+  `;
 }
 
 function updateStats() {
+  evaluateStreak(false);
+  renderStreakCard();
   document.getElementById('statStars').innerText = (typeof store.stars === 'number') ? (Math.round(store.stars * 10) / 10) : '⏳';
   const db = getDB();
   const reviewCount = store.inReview.filter(key => db.some(item => getItemKey(item) === key)).length;
@@ -1617,11 +2048,18 @@ function updateStats() {
   if (mCountEl) mCountEl.innerText = getAllMasteredRecords().length;
 
   ensureTodayLog();
-  const doneInApp = store.dailyLogs[todayStr].byApp[activeApp] || 0;
-  const quota = getDailyQuota();
-  const labels = { editing: 'Editing Today', grammar: 'Grammar Today', vocab: 'Vocab Today', passage: 'Passage Today', vcloze: 'Vocab Cloze', gcloze: 'Grammar Cloze', st: 'S&T Today' };
-  document.getElementById('statDoneLabel').innerText = labels[activeApp] || 'Done Today';
-  document.getElementById('statDone').innerText = `${doneInApp}/${quota}`;
+  const byAppToday = store.dailyLogs[todayStr].byApp || {};
+  const totalTodayAll = Object.values(byAppToday).reduce((a, b) => a + (b || 0), 0);
+  if (!isFocusMode) {
+    document.getElementById('statDoneLabel').innerText = 'Done Today';
+    document.getElementById('statDone').innerText = `${Math.max(totalTodayAll, store.dailyLogs[todayStr].done || 0)} 题`;
+  } else {
+    const doneInApp = byAppToday[activeApp] || 0;
+    const quota = getDailyQuota();
+    const labels = { editing: 'Editing Today', grammar: 'Grammar Today', vocab: 'Vocab Today', passage: 'Passage Today', vcloze: 'Vocab Cloze', gcloze: 'Grammar Cloze', st: 'S&T Today' };
+    document.getElementById('statDoneLabel').innerText = labels[activeApp] || 'Done Today';
+    document.getElementById('statDone').innerText = `${doneInApp}/${quota}`;
+  }
 
   let mistakesInApp = 0;
   db.forEach(item => { const k = getItemKey(item); if (store.progress[k]) mistakesInApp += (store.progress[k].mistakes || 0); });
@@ -1649,13 +2087,25 @@ function recordMistakeDetail(q, userWrong, correctAns, stage) {
   });
 }
 
-function advanceStage(idKey, prog) {
+function advanceStage(idKey, prog, item) {
+  const isMcq = isMcqItem(item);
+  const target = isMcq ? 2 : 4;
   prog.streak = (prog.streak || 0) + 1;
+  prog.lastRightDate = todayStr;
+  if (isMcq) {
+    prog.nextDue = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+    if (prog.streak >= target) {
+      if (!store.mastered.includes(idKey)) store.mastered.push(idKey);
+      store.inReview = store.inReview.filter(x => x !== idKey && (!item || x !== getItemKey(item)));
+      return `🏆 连续 2 轮首次答对，正式毕业移入 Mastered！`;
+    }
+    return `✅ 已完成第 1 轮首次答对 (1/2)，下次练习再首次答对即毕业！`;
+  }
   const intervalIdx = Math.min(prog.streak - 1, EBBINGHAUS_DAYS.length - 1);
   prog.nextDue = new Date(Date.now() + EBBINGHAUS_DAYS[intervalIdx] * 86400000).toISOString().split('T')[0];
   if (prog.streak >= 4) {
     if (!store.mastered.includes(idKey)) store.mastered.push(idKey);
-    store.inReview = store.inReview.filter(x => x !== idKey);
+    store.inReview = store.inReview.filter(x => x !== idKey && (!item || x !== getItemKey(item)));
     return `🏆 恭喜！4 关全部通过，正式毕业移出复习库！`;
   }
   return `已成功晋级至第 ${prog.streak + 1} 关！`;
@@ -1672,7 +2122,16 @@ function handleAction() {
   const actionBtn = document.getElementById('actionBtn');
 
   if (hasFinalSubmitted) {
-    currentIdx = (currentIdx + 1) % list.length;
+    if (currentIdx + 1 >= list.length) {
+      currentIdx = 0;
+      if (currentMode === 'daily') {
+        buildSessionList();
+        saveDailySession();
+      }
+    } else {
+      currentIdx = currentIdx + 1;
+      saveDailySession();
+    }
     renderQuestion();
     return;
   }
@@ -1740,6 +2199,7 @@ function handleAction() {
     res.style.display = 'block';
     res.innerHTML = `<strong>📜 Passage Result: ${correctCount} / ${q.blanks.length} Correct (+${earned} ⭐)</strong><div style="margin-top:4px; font-size:13px;">👆 Scroll up to see the Question Type &amp; Explanation right next to every blank!</div>`;
     actionBtn.innerText = 'Next Passage →';
+    evaluateStreak(false);
     syncStore();
     updateStats();
     return;
@@ -1775,8 +2235,8 @@ function handleAction() {
       store.dailyLogs[todayStr].firstTryCorrect += 1;
       store.dailyLogs[todayStr].byApp[activeApp] = (store.dailyLogs[todayStr].byApp[activeApp] || 0) + 1;
       
-      const stageMsg = advanceStage(scopedKey, prog);
-      renderEbbinghausBar(idKey);
+      const stageMsg = advanceStage(scopedKey, prog, q);
+      renderEbbinghausBar(idKey, q);
       res.className = 'result-box result-correct';
       res.style.display = 'block';
       res.innerHTML = `<strong>🌟 一次做对！(+${pts} ⭐) · ${stageMsg}</strong>
@@ -1785,16 +2245,22 @@ function handleAction() {
     } else {
       prog.mistakes += 1;
       prog.nextDue = todayStr;
+      prog.lastRightDate = null;
+      if (isMcq) prog.streak = 0; // MCQ: wrong resets consecutive streak to 0
       if (!store.inReview.includes(idKey)) store.inReview.push(idKey);
       if (!store.inReview.includes(scopedKey)) store.inReview.push(scopedKey);
       store.mastered = store.mastered.filter(x => x !== idKey && x !== scopedKey);
       
       recordMistakeDetail(q, raw, target, currentStage);
-      renderEbbinghausBar(idKey);
+      renderEbbinghausBar(idKey, q);
       
       attemptNum = 2;
       const isStrictStage3 = (currentStage >= 2);
-      document.getElementById('attemptDisplay').innerText = isStrictStage3 ? 'Attempt 2/2 (第3关严测：仅作订正)' : 'Attempt 2/2 (第1-2关：订正对即晋级)';
+      if (isMcq) {
+        document.getElementById('attemptDisplay').innerText = 'Attempt 2/2 (选择题订正 · 下次优先重考)';
+      } else {
+        document.getElementById('attemptDisplay').innerText = isStrictStage3 ? 'Attempt 2/2 (第3关严测：仅作订正)' : 'Attempt 2/2 (第1-2关：订正对即晋级)';
+      }
       const hintBtn = document.getElementById('hintBtn');
       hintBtn.disabled = false;
       hintBtn.style.color = '#7e22ce';
@@ -1803,7 +2269,9 @@ function handleAction() {
       toggleHint();
       res.className = 'result-box result-retry';
       res.style.display = 'block';
-      if (isStrictStage3) {
+      if (isMcq) {
+        res.innerHTML = `<strong>⚠️ 首次选错 — 连对已清零，下次练习优先重考 📌</strong><br>（选择题需连续 2 轮不看提示首次选对才毕业；请先看提示完成订正：）`;
+      } else if (isStrictStage3) {
         res.innerHTML = `<strong>⚠️ 第 3 关首次尝试未对 — 暂不晋级 📌</strong><br>（前两关宽容，但第 3 关必须不看提示第 1 次就答对才能毕业哦！请先看提示完成第 2 次订正：）`;
       } else {
         res.innerHTML = `<strong>⚠️ 1st Attempt Missed — Added to Review 📌</strong><br>（当前处于第 ${currentStage + 1} 关：请查看提示完成第 2 次订正，答对即可顺利晋级下一关！）`;
@@ -1811,6 +2279,8 @@ function handleAction() {
       if (!isSt && !isMcq) { document.getElementById('answerInput').value = ''; document.getElementById('answerInput').focus(); }
       actionBtn.innerText = `Check Answer (Attempt 2 · +${pts / 2} ⭐)`;
     }
+    evaluateStreak(false);
+    saveDailySession();
     syncStore();
     updateStats();
     return;
@@ -1824,10 +2294,20 @@ function handleAction() {
 
     if (isCorrect) {
       store.stars = Math.round(((store.stars || 0) + (pts / 2)) * 10) / 10;
-      if (!isStrictStage3) {
+      if (isMcq) {
+        // MCQ Attempt 2: correction only, streak stays 0, prioritized next session
+        prog.streak = 0;
+        prog.nextDue = todayStr;
+        prog.lastRightDate = null;
+        renderEbbinghausBar(idKey, q);
+        res.className = 'result-box result-correct';
+        res.style.display = 'block';
+        res.innerHTML = `<strong>✅ 第 2 次订正正确！(+${pts / 2} ⭐)</strong><br><span style="font-size:12px;">📌 本题已记入错题优先队列，下一次练习会优先再考，连续 2 轮首次选对即可毕业！</span>
+          <div class="tip-section">${q.tip || q.exp || ''}</div>`;
+      } else if (!isStrictStage3) {
         // Stages 1 & 2: Lenient! Correct on Attempt 2 advances stage!
-        const stageMsg = advanceStage(scopedKey, prog);
-        renderEbbinghausBar(idKey);
+        const stageMsg = advanceStage(scopedKey, prog, q);
+        renderEbbinghausBar(idKey, q);
         res.className = 'result-box result-correct';
         res.style.display = 'block';
         res.innerHTML = `<strong>✅ 第 2 次订正正确！(+${pts / 2} ⭐) · ${stageMsg}</strong>
@@ -2134,15 +2614,28 @@ function exitFocusMode() {
   document.getElementById('masteredView').style.display = 'none';
   const bar = document.getElementById('focusReturnBar');
   if (bar) bar.style.display = 'none';
+  saveLastView(false);
   updateCardProgress();
   updateStats();
 }
 
-// Start in directory mode on initial load: show top stats/tabs and Pick a section, hide question card
-document.getElementById('quizView').style.display = 'none';
-document.getElementById('btnContainer').style.display = 'none';
-updateCardProgress();
-updateStats();
+// Initial load: resume exact section & question index if refreshed during today's practice
+(function initPortalView() {
+  let resumed = false;
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST_VIEW_KEY) || 'null');
+    if (last && last.date === todayStr && last.inFocus && last.app && last.mode === 'daily') {
+      switchApp(last.app);
+      resumed = true;
+    }
+  } catch(e) {}
+  if (!resumed) {
+    document.getElementById('quizView').style.display = 'none';
+    document.getElementById('btnContainer').style.display = 'none';
+  }
+  updateCardProgress();
+  updateStats();
+})();
 
 </script>
 </body>
