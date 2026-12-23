@@ -69,16 +69,16 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
 .stat-item { background: #ffffff; padding: 8px 4px; border-radius: 14px; border: 1px solid #f1f5f9; cursor: pointer; }
 .stat-val { font-size: 16px; font-weight: 800; }
 .stat-lbl { font-size: 9px; color: #94a3b8; font-weight: 700; text-transform: uppercase; margin-top: 2px; }
-.result-box { padding: 13px; border-radius: 12px; font-size: 13px; line-height: 1.55; margin-top: 10px; }
+.result-box { padding: 15px; border-radius: 14px; font-size: 16px; line-height: 1.65; margin-top: 12px; }
 .result-correct { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
 .result-retry { background: #fffbeb; border: 1px solid #fef3c7; color: #92400e; }
 .result-wrong { background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; }
-.tip-section { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(0,0,0,0.1); font-size: 12px; }
+.tip-section { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(0,0,0,0.12); font-size: 15.5px; line-height: 1.65; }
 .passage-blank-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .passage-blank-label { font-weight: 800; font-size: 13px; color: #4f46e5; min-width: 32px; }
 .mistake-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .exp-toggle-btn { background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; cursor: pointer; margin-top: 6px; }
-.exp-detail-box { display: none; margin-top: 8px; padding: 8px 10px; background: #f8fafc; border-left: 3px solid #7e22ce; font-size: 12px; color: #334155; border-radius: 0 8px 8px 0; }
+.exp-detail-box { display: none; margin-top: 10px; padding: 10px 12px; background: #f8fafc; border-left: 3.5px solid #7e22ce; font-size: 15.5px; line-height: 1.65; color: #334155; border-radius: 0 8px 8px 0; }
 .reward-row { display: flex; justify-content: space-between; align-items: center; padding: 10px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 8px; background: #fffbeb; }
 .redeem-btn { background: #eab308; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
 .redeem-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
@@ -89,6 +89,9 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
   .sentence-box { padding: 20px; font-size: 19px; line-height: 1.75; }
   input[type="text"], textarea { font-size: 18px; padding: 16px 18px; }
   .btn { font-size: 18px; padding: 18px; }
+  .result-box { font-size: 18px; padding: 18px; }
+  .tip-section, #hintBox { font-size: 17.5px !important; }
+  .exp-detail-box, .passage-hint-drawer, .passage-explain-drawer { font-size: 17px; }
 }
 
 .passage-para { margin: 0 0 14px 0; line-height: 1.95; text-align: justify; }
@@ -99,8 +102,8 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
 .passage-blank-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .passage-hint-btn { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
 .passage-hint-btn:hover { background: #fde68a; }
-.passage-hint-drawer { display: none; margin-top: 8px; background: #fffbeb; border-left: 3.5px solid #f59e0b; padding: 8px 10px; border-radius: 6px; font-size: 12.5px; color: #78350f; line-height: 1.55; }
-.passage-explain-drawer { display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.6; }
+.passage-hint-drawer { display: none; margin-top: 8px; background: #fffbeb; border-left: 3.5px solid #f59e0b; padding: 10px 12px; border-radius: 8px; font-size: 15.5px; color: #78350f; line-height: 1.65; }
+.passage-explain-drawer { display: none; margin-top: 8px; padding: 10px 12px; border-radius: 8px; font-size: 15.5px; line-height: 1.65; }
 .passage-explain-drawer.ok { background: #dcfce7; color: #14532d; border-left: 3.5px solid #16a34a; }
 .passage-explain-drawer.err { background: #ffe4e6; color: #881337; border-left: 3.5px solid #e11d48; }
 @media print {
@@ -253,7 +256,7 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
 <span id="attemptTip" style="font-size:11px; color:#94a3b8; font-weight:600;">🔒 Hint unlocks on 2nd attempt</span>
 <button id="hintBtn" disabled onclick="toggleHint()" style="background:#f1f5f9; border:none; padding:4px 10px; border-radius:8px; font-size:11px; font-weight:700; color:#94a3b8; cursor:not-allowed;">🔒 Hint (Locked)</button>
 </div>
-<div id="hintBox" style="display:none; background:#fffbeb; border:1.5px solid #fef08a; color:#92400e; padding:10px; border-radius:10px; font-size:12px; margin-bottom:8px;"></div>
+<div id="hintBox" style="display:none; background:#fffbeb; border:1.5px solid #fef08a; color:#92400e; padding:12px 14px; border-radius:12px; font-size:15.5px; line-height:1.65; margin-bottom:10px;"></div>
 <div id="resultContainer" style="display:none;" class="result-box"></div>
 </div>
 
@@ -308,8 +311,9 @@ input[type="text"]:focus, textarea:focus { outline: none; border-color: #7e22ce;
       <span style="color:#64748b;">Daily Quota (Grammar / Vocab)</span>
       <select id="quotaGrammar" onchange="updateQuota('grammar', this.value)" style="padding:6px; border-radius:8px; border:1px solid #cbd5e1; font-weight:700;">
         <option value="10">10 Qs</option>
-        <option value="15" selected>15 Qs</option>
-        <option value="20">20 Qs</option>
+        <option value="15">15 Qs</option>
+        <option value="20" selected>20 Qs</option>
+        <option value="30">30 Qs</option>
       </select>
     </div>
     <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; font-size:14px; font-weight:700;">
@@ -737,11 +741,19 @@ function loadInitialStore() {
     rewards: s.rewards || DEFAULT_REWARDS,
     redemptions: s.redemptions || [],
     streak: s.streak || { current: 0, best: 0, lastActiveDate: null, freezeCards: 0, freezesUsedInCycle: 0, claimed14: false, claimed30: false, frozenDates: [] },
-    quotas: s.quotas || { editing: 20, grammar: 15, vocab: 15, vcloze: 20, gcloze: 20, passage: 3, st: 5 }
+    quotas: s.quotas || { editing: 20, grammar: 20, vocab: 20, vcloze: 20, gcloze: 20, passage: 3, st: 5 }
   };
 }
 
 let store = loadInitialStore();
+if (!localStorage.getItem('portal_en_quota20_v41')) {
+  store.quotas = store.quotas || {};
+  store.quotas.grammar = 20;
+  store.quotas.vocab = 20;
+  localStorage.setItem('portal_en_quota20_v41', '1');
+  clearDailySession('grammar');
+  clearDailySession('vocab');
+}
 
 function applyCloudSnapshotEN(val, allowPushLocalIfEmpty) {
   if (val) {
@@ -918,7 +930,7 @@ function getDailyQuota() {
   if (activeApp === 'passage') return 3;
   if (activeApp === 'editing' || activeApp === 'vcloze' || activeApp === 'gcloze') return store.quotas.editing || 20;
   if (activeApp === 'st') return 5;
-  return store.quotas.grammar || 15;
+  return store.quotas.grammar || 20;
 }
 
 function updateQuota(mod, val) {
