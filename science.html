@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PSLE Science · P3–P5 Topic Mastery (MCQ & OEQ)</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+  background: #f7f9f7;
+  color: #1e293b;
+  margin: 0;
+  padding: 12px;
+  min-height: 100vh;
+}
+.container { max-width: 540px; margin: 0 auto; padding-bottom: 28px; }
+
+/* Top Bar */
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.back-home-btn {
+  background: #1e293b;
+  color: #fff;
+  text-decoration: none;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.star-pill {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1.5px solid #fcd34d;
+  padding: 5px 11px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+/* Grade Switcher (Sage Green) */
+.grade-bar {
+  display: flex;
+  background: #e6ece6;
+  padding: 4px;
+  border-radius: 14px;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.grade-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 9px 6px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #4b5e4d;
+  cursor: pointer;
+}
+.grade-btn.active {
+  background: #556b53;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(85,107,83,0.28);
+}
+
+/* Topic Cards */
+.topic-card {
+  background: #fff;
+  border: 1.5px solid #dce4dc;
+  border-radius: 18px;
+  padding: 15px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+}
+.topic-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.topic-title { font-size: 16px; font-weight: 900; color: #1e293b; }
+.topic-zh { font-size: 12px; color: #64748b; font-weight: 700; margin-left: 6px; }
+.mode-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.start-mode-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  border-radius: 12px;
+  padding: 10px 8px;
+  cursor: pointer;
+  text-align: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: #334155;
+  transition: all 0.15s;
+}
+.start-mode-btn.mcq { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+.start-mode-btn.oeq { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+
+/* Quiz View (NewJourney Sage Aesthetic) */
+.quiz-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.prog-segments {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.prog-seg {
+  flex: 1;
+  height: 5px;
+  border-radius: 99px;
+  background: #e2e8f0;
+}
+.prog-seg.done { background: #556b53; }
+.prog-seg.current { background: #84a98c; }
+
+.card {
+  background: #fff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 18px;
+  margin-bottom: 12px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.03);
+}
+.diagram-box {
+  background: #fff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px;
+  margin: 10px 0 14px 0;
+}
+.q-text {
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 14px;
+}
+
+/* MCQ Options */
+.mcq-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 13px 14px;
+  margin-bottom: 9px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #1e293b;
+  cursor: pointer;
+}
+.mcq-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.mcq-opt.selected { border-color: #556b53; background: #f0fdf4; }
+.mcq-opt.selected .mcq-num { background: #556b53; color: #fff; }
+.mcq-opt.correct { border-color: #16a34a; background: #ecfdf5; color: #14532d; }
+.mcq-opt.correct .mcq-num { background: #16a34a; color: #fff; }
+.mcq-opt.wrong { border-color: #dc2626; background: #fef2f2; color: #7f1d1d; }
+.mcq-opt.wrong .mcq-num { background: #dc2626; color: #fff; }
+
+/* OEQ Input */
+.oeq-input-card {
+  background: #fafaf5;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.oeq-label { font-size: 11px; font-weight: 900; color: #92400e; letter-spacing: 0.6px; margin-bottom: 6px; }
+.oeq-textarea {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+  resize: vertical;
+  outline: none;
+}
+
+/* Feedback Panel */
+.fb-panel {
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-top: 12px;
+  display: none;
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+.fb-panel.ok { background: #ecfdf5; border: 1.5px solid #86efac; color: #14532d; }
+.fb-panel.partial { background: #fffbeb; border: 1.5px solid #fcd34d; color: #78350f; }
+.fb-panel.err { background: #fef2f2; border: 1.5px solid #fca5a5; color: #7f1d1d; }
+
+.kw-chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  margin: 3px 4px 3px 0;
+}
+.kw-hit { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+.kw-miss { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+
+.sub-section {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 10px;
+  color: #1e293b;
+}
+.sub-section-title {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #64748b;
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
+}
+
+/* Primary Buttons */
+.action-row { display: flex; gap: 10px; margin-top: 12px; }
+.btn-sage {
+  flex: 1;
+  background: #556b53;
+  color: #fff;
+  border: none;
+  border-radius: 99px;
+  padding: 14px 18px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.btn-sage:disabled { background: #cbd5e1; cursor: not-allowed; }
+.btn-outline {
+  background: #fff;
+  color: #334155;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 99px;
+  padding: 13px 16px;
+  font-size: 14.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Tutor Modal */
+.modal-bg {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 999;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 12px;
+}
+.modal-sheet {
+  background: #fff;
+  width: 100%;
+  max-width: 540px;
+  border-radius: 22px;
+  padding: 18px;
+  max-height: 82vh;
+  overflow-y: auto;
+}
+.tutor-chip {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 99px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+}
+@media (min-width: 680px) {
+  body { padding: 24px; }
+  .container { max-width: 740px; }
+  .q-text { font-size: 19px; }
+  .fb-panel { font-size: 17px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="top-bar">
+    <a href="index.html" class="back-home-btn">← 三科主页</a>
+    <div style="font-size:15px; font-weight:900; color:#364935;">🔬 PSLE Science</div>
+    <span class="star-pill">⭐ <span id="sciStars">⏳</span></span>
+  </div>
+
+  <!-- DIRECTORY VIEW -->
+  <div id="dirView">
+    <div class="grade-bar">
+      <button id="gBtnP3" class="grade-btn" onclick="setGrade('P3')">P3 Science</button>
+      <button id="gBtnP4" class="grade-btn active" onclick="setGrade('P4')">P4 Science</button>
+      <button id="gBtnP5" class="grade-btn" onclick="setGrade('P5')">P5 Science</button>
+    </div>
+    <div style="font-size:12.5px; color:#64748b; font-weight:700; margin-bottom:10px;" id="sciTodayBanner">今日已完成：0 题（满 5 题即可点亮科学打卡灯！）</div>
+    <div id="topicList"></div>
+  </div>
+
+  <!-- QUIZ VIEW -->
+  <div id="quizView" style="display:none;">
+    <div class="quiz-header">
+      <span id="qHeaderTitle" style="font-size:15px; font-weight:900; color:#1e293b;">Question 1</span>
+      <button onclick="exitQuiz()" style="background:transparent; border:none; font-size:14px; font-weight:800; color:#64748b; cursor:pointer;">Exit ✕</button>
+    </div>
+    <div id="progSegments" class="prog-segments"></div>
+
+    <div class="card">
+      <div id="qDiagramBox" class="diagram-box" style="display:none;"></div>
+      <div id="qText" class="q-text"></div>
+
+      <!-- MCQ Area -->
+      <div id="mcqArea" style="display:none;"></div>
+
+      <!-- OEQ Area -->
+      <div id="oeqArea" style="display:none;">
+        <div class="oeq-input-card">
+          <div class="oeq-label">YOUR ANSWER</div>
+          <textarea id="oeqInput" class="oeq-textarea" rows="3" placeholder="Type your science answer here..."></textarea>
+        </div>
+      </div>
+
+      <!-- Feedback Panel -->
+      <div id="fbPanel" class="fb-panel"></div>
+
+      <div class="action-row">
+        <button class="btn-outline" onclick="openTutorModal()">💬 Ask the tutor</button>
+        <button id="mainActionBtn" class="btn-sage" onclick="handleMainAction()">Check Answer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Ask the Tutor Modal -->
+<div id="tutorModal" class="modal-bg" onclick="if(event.target===this) closeTutorModal()">
+  <div class="modal-sheet">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <strong style="font-size:16px; color:#364935;">👩‍🏫 Science Tutor Helper</strong>
+      <button onclick="closeTutorModal()" style="background:#f1f5f9; border:none; border-radius:8px; padding:5px 10px; font-weight:800; cursor:pointer;">✕</button>
+    </div>
+    <div id="tutorReply" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px; font-size:15px; line-height:1.65; color:#1e293b; margin-bottom:12px;">
+      Which part of the question are you having trouble with? Tap a button below and let's work through it together!
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="tutor-chip" onclick="tutorAsk('hint')">💡 Can you give me a hint?</button>
+      <button class="tutor-chip" onclick="tutorAsk('keywords')">🔑 What are the key science words?</button>
+      <button class="tutor-chip" onclick="tutorAsk('steps')">📝 Show step-by-step</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SVG_DIAGRAMS = {"pan": "<svg viewBox=\"0 0 320 120\" width=\"100%\" style=\"max-width:300px;display:block;margin:0 auto;\"><ellipse cx=\"115\" cy=\"70\" rx=\"68\" ry=\"26\" fill=\"#e2e8f0\" stroke=\"#1e293b\" stroke-width=\"2.5\"/><ellipse cx=\"115\" cy=\"64\" rx=\"62\" ry=\"20\" fill=\"#f8fafc\" stroke=\"#1e293b\" stroke-width=\"2\"/><path d=\"M175 62 L248 34 C256 31 262 40 254 45 L180 73 Z\" fill=\"#334155\" stroke=\"#0f172a\" stroke-width=\"2\"/><circle cx=\"246\" cy=\"40\" r=\"3\" fill=\"#fff\"/><line x1=\"70\" y1=\"50\" x2=\"36\" y2=\"28\" stroke=\"#475569\" stroke-width=\"1.5\"/><text x=\"8\" y=\"24\" font-size=\"12\" font-weight=\"700\" fill=\"#1e293b\">metal pan</text><line x1=\"226\" y1=\"54\" x2=\"256\" y2=\"82\" stroke=\"#475569\" stroke-width=\"1.5\"/><text x=\"220\" y=\"98\" font-size=\"12\" font-weight=\"700\" fill=\"#1e293b\">plastic handle</text></svg>", "screwdriver": "<svg viewBox=\"0 0 320 110\" width=\"100%\" style=\"max-width:300px;display:block;margin:0 auto;\"><line x1=\"75\" y1=\"30\" x2=\"185\" y2=\"66\" stroke=\"#64748b\" stroke-width=\"6\" stroke-linecap=\"round\"/><polygon points=\"62,25 78,27 74,34\" fill=\"#475569\"/><rect x=\"180\" y=\"54\" width=\"90\" height=\"26\" rx=\"10\" transform=\"rotate(18 180 54)\" fill=\"#cbd5e1\" stroke=\"#1e293b\" stroke-width=\"2\"/><line x1=\"48\" y1=\"24\" x2=\"66\" y2=\"28\" stroke=\"#1e293b\" stroke-width=\"1.5\"/><text x=\"10\" y=\"28\" font-size=\"13\" font-weight=\"800\" fill=\"#1e293b\">part J</text></svg>", "magnet": "<svg viewBox=\"0 0 320 90\" width=\"100%\" style=\"max-width:300px;display:block;margin:0 auto;\"><rect x=\"25\" y=\"28\" width=\"55\" height=\"32\" fill=\"#ef4444\" stroke=\"#1e293b\" stroke-width=\"2\"/><rect x=\"80\" y=\"28\" width=\"55\" height=\"32\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"2\"/><text x=\"46\" y=\"49\" font-size=\"15\" font-weight=\"800\" fill=\"#fff\">N</text><text x=\"102\" y=\"49\" font-size=\"15\" font-weight=\"800\" fill=\"#fff\">S</text><rect x=\"185\" y=\"28\" width=\"55\" height=\"32\" fill=\"#3b82f6\" stroke=\"#1e293b\" stroke-width=\"2\"/><rect x=\"240\" y=\"28\" width=\"55\" height=\"32\" fill=\"#ef4444\" stroke=\"#1e293b\" stroke-width=\"2\"/><text x=\"207\" y=\"49\" font-size=\"15\" font-weight=\"800\" fill=\"#fff\">S</text><text x=\"261\" y=\"49\" font-size=\"15\" font-weight=\"800\" fill=\"#fff\">N</text><text x=\"148\" y=\"48\" font-size=\"14\" font-weight=\"800\" fill=\"#dc2626\">← →</text></svg>", "circuit": "<svg viewBox=\"0 0 320 120\" width=\"100%\" style=\"max-width:300px;display:block;margin:0 auto;\"><rect x=\"50\" y=\"25\" width=\"220\" height=\"70\" fill=\"none\" stroke=\"#1e293b\" stroke-width=\"2.5\"/><rect x=\"42\" y=\"48\" width=\"16\" height=\"24\" fill=\"#fbbf24\" stroke=\"#1e293b\" stroke-width=\"2\"/><text x=\"18\" y=\"65\" font-size=\"11\" font-weight=\"700\" fill=\"#1e293b\">Cell</text><circle cx=\"160\" cy=\"25\" r=\"14\" fill=\"#fef08a\" stroke=\"#1e293b\" stroke-width=\"2\"/><text x=\"155\" y=\"30\" font-size=\"12\" font-weight=\"800\" fill=\"#1e293b\">X</text><circle cx=\"270\" cy=\"60\" r=\"14\" fill=\"#fef08a\" stroke=\"#1e293b\" stroke-width=\"2\"/><text x=\"265\" y=\"65\" font-size=\"12\" font-weight=\"800\" fill=\"#1e293b\">Y</text><text x=\"122\" y=\"112\" font-size=\"11\" font-weight=\"700\" fill=\"#475569\">Series Circuit (Bulbs X & Y)</text></svg>", "water_cycle": "<svg viewBox=\"0 0 320 120\" width=\"100%\" style=\"max-width:300px;display:block;margin:0 auto;\"><rect x=\"10\" y=\"88\" width=\"300\" height=\"24\" rx=\"6\" fill=\"#bae6fd\"/><text x=\"135\" y=\"104\" font-size=\"11\" font-weight=\"700\" fill=\"#0369a1\">Water Body</text><ellipse cx=\"220\" cy=\"30\" rx=\"45\" ry=\"18\" fill=\"#cbd5e1\" stroke=\"#64748b\" stroke-width=\"1.5\"/><text x=\"200\" y=\"34\" font-size=\"11\" font-weight=\"700\" fill=\"#334155\">Clouds</text><path d=\"M80 82 L80 38\" stroke=\"#ea580c\" stroke-width=\"2.5\" stroke-dasharray=\"4,3\"/><text x=\"22\" y=\"64\" font-size=\"11\" font-weight=\"800\" fill=\"#ea580c\">Process P ↑</text><path d=\"M220 50 L220 82\" stroke=\"#0284c7\" stroke-width=\"2.5\" stroke-dasharray=\"4,3\"/><text x=\"230\" y=\"70\" font-size=\"11\" font-weight=\"800\" fill=\"#0284c7\">Rain ↓</text></svg>"};
+const SCIENCE_TOPICS = [{"id": "p3_mat", "grade": "P3", "name": "Materials", "zh": "材料特性", "icon": "🧱"}, {"id": "p3_life", "grade": "P3", "name": "Life Cycles", "zh": "生命周期", "icon": "🦋"}, {"id": "p3_mag", "grade": "P3", "name": "Magnets", "zh": "磁铁", "icon": "🧲"}, {"id": "p4_heat", "grade": "P4", "name": "Heat & Temperature", "zh": "热传导", "icon": "🔥"}, {"id": "p4_light", "grade": "P4", "name": "Light & Shadows", "zh": "光与影", "icon": "💡"}, {"id": "p4_dig", "grade": "P4", "name": "Digestive System", "zh": "消化系统", "icon": "🍎"}, {"id": "p4_matter", "grade": "P4", "name": "Matter", "zh": "物质三态", "icon": "🧊"}, {"id": "p5_water", "grade": "P5", "name": "Water Cycle", "zh": "水循环", "icon": "💧"}, {"id": "p5_elec", "grade": "P5", "name": "Electrical System", "zh": "电路系统", "icon": "⚡"}, {"id": "p5_repro", "grade": "P5", "name": "Reproduction", "zh": "动植物繁殖", "icon": "🌺"}, {"id": "p5_resp", "grade": "P5", "name": "Respiratory & Circulatory", "zh": "呼吸与循环", "icon": "🫁"}];
+const SCI_MCQ_DB = [{"id": "m_p3_1", "topic": "p3_mat", "svg": "screwdriver", "q": "The diagram shows a screwdriver. Metal is used to make part J because metal ________.", "opts": ["can reflect light", "does not break easily", "is waterproof", "is flexible"], "ans": 1, "exp": "Part J (the blade/tip) must be strong and stiff so it does not break or bend easily when turning screws.", "hint": "Think about the force applied when turning a tight screw. What property prevents part J from snapping?"}, {"id": "m_p3_2", "topic": "p3_mat", "q": "Which material is most suitable for making a raincoat?", "opts": ["Cotton cloth", "Plastic", "Paper", "Wood"], "ans": 1, "exp": "Plastic is waterproof and flexible, so it prevents rain from soaking through to the wearer.", "hint": "A raincoat must stop water from passing through and be easy to wear."}, {"id": "m_p3_3", "topic": "p3_mat", "q": "Glass is used to make the windscreen of a car mainly because glass ________.", "opts": ["is flexible", "allows most light to pass through", "absorbs water", "floats on water"], "ans": 1, "exp": "Glass is transparent (allows most light to pass through) so the driver can see the road clearly.", "hint": "What must a driver be able to do through the windscreen?"}, {"id": "m_p3_4", "topic": "p3_life", "q": "Which of the following animals has a 3-stage life cycle?", "opts": ["Butterfly", "Mosquito", "Cockroach", "Beetle"], "ans": 2, "exp": "A cockroach has a 3-stage life cycle: Egg → Nymph → Adult. Butterflies, mosquitoes, and beetles have 4 stages.", "hint": "Which insect has a 'nymph' stage instead of a larva and pupa?"}, {"id": "m_p3_5", "topic": "p3_life", "q": "During which stage of a butterfly's life cycle does it stop feeding and undergo transformation?", "opts": ["Egg", "Larva", "Pupa", "Adult"], "ans": 2, "exp": "In the pupa stage, the caterpillar does not eat and transforms inside the chrysalis into an adult butterfly.", "hint": "It stays still inside a case and does not eat at this stage."}, {"id": "m_p3_6", "topic": "p3_mag", "svg": "magnet", "q": "Two bar magnets are placed close to each other as shown (S-pole facing S-pole). What will happen?", "opts": ["They will attract each other", "They will repel each other", "Nothing will happen", "Both magnets will lose magnetism"], "ans": 1, "exp": "Like poles (South facing South, or North facing North) repel each other.", "hint": "Remember the rule: Like poles _____, unlike poles attract."}, {"id": "m_p3_7", "topic": "p3_mag", "q": "Which of the following objects can be attracted by a magnet?", "opts": ["Copper coin", "Aluminium foil", "Steel paperclip", "Plastic ruler"], "ans": 2, "exp": "Steel contains iron, which is a magnetic material. Copper, aluminium, and plastic are non-magnetic.", "hint": "Only iron, steel, nickel, and cobalt are magnetic metals."}, {"id": "m_p4_1", "topic": "p4_heat", "svg": "pan", "q": "Why is the base of the frying pan made of metal?", "opts": ["Metal is a poor conductor of heat", "Metal is a good conductor of heat", "Metal is lighter than plastic", "Metal prevents heat from reaching the food"], "ans": 1, "exp": "Metal is a good conductor of heat, so it transfers heat quickly from the stove to cook the food.", "hint": "We want heat from the flame to reach the food quickly."}, {"id": "m_p4_2", "topic": "p4_heat", "q": "A metal spoon and a wooden spoon are placed in a cup of hot tea. After 5 minutes, the metal spoon feels hotter because ________.", "opts": ["metal gained heat faster from the hot tea", "wood lost heat to the hot tea", "metal is naturally hotter than wood", "wood does not touch the tea"], "ans": 0, "exp": "Metal is a better conductor of heat than wood, so it gains heat faster from the hot tea.", "hint": "Compare how quickly heat travels through metal versus wood."}, {"id": "m_p4_3", "topic": "p4_light", "q": "How is a shadow formed?", "opts": ["When light bends around an object", "When light is blocked by an opaque object", "When an object gives off its own light", "When light passes straight through clear glass"], "ans": 1, "exp": "Light travels in straight lines. When an opaque object blocks the path of light, a shadow is formed behind it.", "hint": "Light travels in straight lines and cannot pass through opaque objects."}, {"id": "m_p4_4", "topic": "p4_light", "q": "To make the shadow of a puppet on a screen BIGGER, you should move the puppet ________.", "opts": ["closer to the light source", "closer to the screen", "away from the light source", "behind the light source"], "ans": 0, "exp": "Moving the object closer to the light source blocks more light rays, creating a bigger shadow on the screen.", "hint": "When an object is closer to the torch, it blocks a wider cone of light."}, {"id": "m_p4_5", "topic": "p4_dig", "q": "Which one of the following shows the correct order when food moves through some parts of the digestive system?", "opts": ["stomach → large intestine → small intestine", "large intestine → stomach → small intestine", "small intestine → large intestine → stomach", "stomach → small intestine → large intestine"], "ans": 3, "exp": "Food travels from the mouth → gullet → stomach → small intestine → large intestine.", "hint": "Digestion is completed in the small intestine BEFORE water is absorbed in the large intestine."}, {"id": "m_p4_6", "topic": "p4_dig", "q": "In which part of the digestive system is digested food absorbed into the bloodstream?", "opts": ["Mouth", "Gullet", "Small intestine", "Large intestine"], "ans": 2, "exp": "Digestion is completed in the small intestine, where digested food passes through its walls into the bloodstream.", "hint": "The large intestine absorbs water; which intestine absorbs digested food?"}, {"id": "m_p4_7", "topic": "p4_matter", "q": "Which state of matter has NO definite shape and NO definite volume?", "opts": ["Solid", "Liquid", "Gas", "Ice"], "ans": 2, "exp": "Gases (like air) have no definite shape and no definite volume, so they can be compressed.", "hint": "Think about air inside a syringe — you can push the plunger in!"}, {"id": "m_p5_1", "topic": "p5_water", "svg": "water_cycle", "q": "In the water cycle diagram, what is Process P where liquid water turns into water vapour?", "opts": ["Condensation", "Evaporation", "Freezing", "Melting"], "ans": 1, "exp": "Evaporation occurs when liquid water gains heat and changes into water vapour (gas).", "hint": "Water gains heat from the sun and rises into the air."}, {"id": "m_p5_2", "topic": "p5_water", "q": "Water droplets form on the OUTSIDE of a cold glass of iced Milo because ________.", "opts": ["water leaked through the glass", "warm water vapour in the air lost heat and condensed on the cool surface", "ice melted and jumped out of the glass", "cold air turned into liquid"], "ans": 1, "exp": "Warm water vapour from the surrounding air touches the cooler outer surface of the glass, loses heat, and condenses into water droplets.", "hint": "Remember the 3-step condensation script: warm water vapour touches cool surface → loses heat → condenses."}, {"id": "m_p5_3", "topic": "p5_elec", "svg": "circuit", "q": "Bulbs X and Y are connected in series as shown. If Bulb X fuses, what happens to Bulb Y?", "opts": ["Bulb Y becomes brighter", "Bulb Y stays the same brightness", "Bulb Y will not light up", "Bulb Y flickers"], "ans": 2, "exp": "In a series circuit, there is only one path for electric current. When Bulb X fuses, the circuit becomes open and no current can flow to Bulb Y.", "hint": "How many pathways does electricity have in a series circuit?"}, {"id": "m_p5_4", "topic": "p5_repro", "q": "Which part of a flower develops into a fruit after fertilisation?", "opts": ["Petal", "Ovule", "Ovary", "Anther"], "ans": 2, "exp": "After fertilisation, the ovary swells to become the fruit, while the ovules develop into seeds.", "hint": "Ovule → Seed. What becomes the fruit?"}, {"id": "m_p5_5", "topic": "p5_resp", "q": "Which gas in the air is taken in by our lungs and transported by blood to all parts of the body for respiration?", "opts": ["Carbon dioxide", "Oxygen", "Nitrogen", "Water vapour"], "ans": 1, "exp": "Our lungs absorb oxygen into the blood, and the circulatory system transports it to all body cells.", "hint": "Cells need this gas + digested food to release energy."}];
+const SCI_OEQ_DB = [{"id": "o_p3_1", "topic": "p3_mat", "type": "FILL IN THE BLANK", "svg": "screwdriver", "q": "Metal is chosen to make part J of the screwdriver because metal is ________ and does not break easily.", "marks": 1, "keywords": [["strong", "hard", "stiff"]], "suggested": "Metal is chosen to make part J because metal is strong (or stiff/hard) and does not break easily when turning screws.", "steps": ["Identify the material property needed for a tool tip under force.", "Write 'strong' (or 'stiff' / 'hard') in the blank."], "hint": "What property describes a material that can support heavy force without breaking?"}, {"id": "o_p3_2", "topic": "p3_life", "type": "SHORT ANSWER", "q": "State ONE difference between the life cycle of a cockroach and the life cycle of a butterfly.", "marks": 1, "keywords": [["3", "three"], ["4", "four"]], "suggested": "A cockroach has a 3-stage life cycle whereas a butterfly has a 4-stage life cycle. (Or: The young of a cockroach resembles the adult, while the young of a butterfly does not.)", "steps": ["Compare the number of stages in both life cycles.", "Use a comparison word like 'whereas' or 'while' to mention BOTH animals."], "hint": "Count the number of stages for a cockroach vs a butterfly!"}, {"id": "o_p3_3", "topic": "p3_mag", "type": "SHORT ANSWER", "svg": "magnet", "q": "Explain why the two magnets pushed away from each other when brought close together.", "marks": 1, "keywords": [["like poles", "same poles"], ["repel"]], "suggested": "The like poles of the two magnets were facing each other, and like poles repel.", "steps": ["State which poles were facing each other ('like poles').", "State the scientific rule ('like poles repel')."], "hint": "Use the key science phrase: 'like poles _____'."}, {"id": "o_p4_1", "topic": "p4_heat", "type": "FILL IN THE BLANK", "svg": "pan", "q": "(a) The handle is made of plastic because it is a ________ conductor of heat.", "marks": 1, "keywords": [["poor", "bad"]], "suggested": "The handle is made of plastic because it is a poor (or bad) conductor of heat. Plastic does not allow heat to pass through it easily, so the handle stays cool enough to hold safely without burning your hand.", "steps": ["Think about what we call materials that do not let heat pass through them easily.", "Write 'poor' or 'bad' in the blank to complete the sentence."], "hint": "Think about what we call materials that do not let heat pass through them easily."}, {"id": "o_p4_2", "topic": "p4_heat", "type": "FILL IN THE BLANK", "svg": "pan", "q": "(b) The pan is made of metal because it is a ________ conductor of heat.", "marks": 1, "keywords": [["good", "better"]], "suggested": "The pan is made of metal because it is a good conductor of heat, allowing heat from the stove to pass through quickly to cook the food.", "steps": ["Think about what we call materials that let heat pass through easily.", "Write 'good' in the blank."], "hint": "Opposite of 'poor conductor of heat'."}, {"id": "o_p4_3", "topic": "p4_light", "type": "SHORT ANSWER", "q": "Explain how a dark shadow is formed when a wooden block is placed in front of a lit torch.", "marks": 2, "keywords": [["straight line", "straight lines"], ["blocked", "blocks", "opaque"]], "suggested": "Light travels in straight lines. The wooden block is opaque and blocks the light from passing through, forming a shadow behind it.", "steps": ["State the property of light: 'Light travels in straight lines.'", "Explain what the wooden block does: 'It is opaque and blocks the light.'"], "hint": "Include TWO key ideas: how light travels + what the opaque block does."}, {"id": "o_p4_4", "topic": "p4_dig", "type": "SHORT ANSWER", "q": "What is the main function of the large intestine in the human digestive system?", "marks": 1, "keywords": [["absorb", "absorbs"], ["water"]], "suggested": "The large intestine absorbs water from the undigested food.", "steps": ["Recall what happens after the small intestine.", "Include the keywords 'absorbs' and 'water'."], "hint": "Does the large intestine digest food, or does it absorb something from undigested food?"}, {"id": "o_p4_5", "topic": "p4_matter", "type": "SHORT ANSWER", "q": "Why can air inside a sealed syringe be compressed when the plunger is pushed in?", "marks": 1, "keywords": [["gas"], ["no definite volume", "definite volume"]], "suggested": "Air is a gas and has no definite volume, so it can be compressed.", "steps": ["Identify the state of matter of air ('gas').", "State its volume property ('has no definite volume')."], "hint": "Mention that air is a gas and talk about its 'definite volume'."}, {"id": "o_p5_1", "topic": "p5_water", "type": "SHORT ANSWER", "svg": "water_cycle", "q": "Explain how water droplets form on the outside of a cold can of drink taken out from the refrigerator.", "marks": 2, "keywords": [["water vapour"], ["lose heat", "loses heat", "lost heat"], ["condense", "condenses", "condensed"]], "suggested": "Warm water vapour in the surrounding air comes into contact with the cooler outer surface of the can, loses heat, and condenses into tiny water droplets.", "steps": ["Name the gas in the air: 'warm water vapour'.", "State the heat transfer: 'loses heat' on the cooler surface.", "Name the process: 'condenses' into water droplets."], "hint": "Use the 3 magic MOE keywords: water vapour + loses heat + condenses."}, {"id": "o_p5_2", "topic": "p5_elec", "type": "SHORT ANSWER", "svg": "circuit", "q": "State ONE advantage of connecting bulbs in parallel instead of in series.", "marks": 1, "keywords": [["fuse", "fuses", "blows", "brighter", "independent", "still light"]], "suggested": "If one bulb fuses, the other bulbs will still light up (because there is still a closed circuit/pathway for electric current). Also, each bulb shines brighter.", "steps": ["Think about what happens in a parallel circuit when one bulb fuses.", "Write that the other bulbs will still light up (or shine brighter)."], "hint": "What happens to the other bulbs if one bulb fuses in a parallel circuit?"}, {"id": "o_p5_3", "topic": "p5_repro", "type": "SHORT ANSWER", "q": "Why do plants need to disperse their seeds far away from the parent plant?", "marks": 2, "keywords": [["overcrowding", "crowding"], ["compete", "competition", "sunlight", "water", "minerals", "space"]], "suggested": "To prevent overcrowding and reduce competition for sunlight, water, minerals, and space so the young plants can grow healthily.", "steps": ["State 'prevent overcrowding'.", "State 'reduce competition for sunlight, water, minerals, and space'."], "hint": "Use the two MOE keywords: 'overcrowding' and 'competition'."}, {"id": "o_p5_4", "topic": "p5_resp", "type": "SHORT ANSWER", "q": "Why does a boy's heart rate increase when he runs?", "marks": 2, "keywords": [["pump", "pumps", "faster"], ["oxygen", "digested food"], ["energy", "respiration"]], "suggested": "His heart pumps blood faster to transport more oxygen and digested food to his muscles so they can respire faster to release more energy for running.", "steps": ["State that the heart pumps blood faster.", "State what is transported: more oxygen and digested food.", "State the purpose: to release more energy."], "hint": "Link heart pumping faster → more oxygen & digested food → more energy!"}];
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC069kigwWahvR7nCzLbwRMTVpwr1qF30k",
+  authDomain: "psle-tracker-51fac.firebaseapp.com",
+  databaseURL: "https://psle-tracker-51fac-default-rtdb.firebaseio.com",
+  projectId: "psle-tracker-51fac"
+};
+
+function getLocalDateStr(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const todayStr = getLocalDateStr(0);
+
+let dbRef = null;
+let sharedStars = 0;
+let todaySciCount = 0;
+
+const SCI_STORE_KEY = 'psle_science_store_v1';
+let sciStore = JSON.parse(localStorage.getItem(SCI_STORE_KEY) || '{}');
+if (!sciStore.done) sciStore.done = {}; // id -> true
+
+try {
+  firebase.initializeApp(firebaseConfig);
+  dbRef = firebase.database().ref('shared_student_data');
+  dbRef.child('stars').on('value', snap => {
+    const v = snap.val();
+    if (typeof v === 'number') {
+      sharedStars = Math.round(v * 10) / 10;
+      document.getElementById('sciStars').innerText = sharedStars;
+    }
+  });
+  dbRef.child(`dailyLogs/${todayStr}/scienceDoneCount`).on('value', snap => {
+    todaySciCount = snap.val() || 0;
+    updateTodayBanner();
+  });
+} catch(e) {
+  document.getElementById('sciStars').innerText = '0';
+}
+
+function saveSciLocal() {
+  localStorage.setItem(SCI_STORE_KEY, JSON.stringify(sciStore));
+}
+
+function recordSciAnswer(starsEarned) {
+  todaySciCount += 1;
+  updateTodayBanner();
+  if (dbRef) {
+    if (starsEarned > 0) {
+      sharedStars = Math.round((sharedStars + starsEarned) * 10) / 10;
+      dbRef.child('stars').set(sharedStars);
+    }
+    dbRef.child(`dailyLogs/${todayStr}`).update({
+      scienceDoneCount: todaySciCount,
+      scienceDone: todaySciCount >= 5
+    });
+  }
+}
+
+function updateTodayBanner() {
+  const el = document.getElementById('sciTodayBanner');
+  if (el) {
+    el.innerText = todaySciCount >= 5
+      ? `✅ 今日已完成 ${todaySciCount} 题（科学打卡灯已点亮！）`
+      : `今日已完成：${todaySciCount} / 5 题（满 5 题即可点亮科学打卡灯！）`;
+  }
+}
+
+let curGrade = 'P4';
+let curMode = 'mcq'; // 'mcq' | 'oeq'
+let curList = [];
+let curIdx = 0;
+let curSubmitted = false;
+let selectedOpt = -1;
+
+function setGrade(g) {
+  curGrade = g;
+  ['P3', 'P4', 'P5'].forEach(x => {
+    document.getElementById('gBtn' + x).classList.toggle('active', x === g);
+  });
+  renderTopicList();
+}
+
+function renderTopicList() {
+  const topics = SCIENCE_TOPICS.filter(t => t.grade === curGrade);
+  const box = document.getElementById('topicList');
+  box.innerHTML = topics.map(t => {
+    const mcqs = SCI_MCQ_DB.filter(q => q.topic === t.id);
+    const oeqs = SCI_OEQ_DB.filter(q => q.topic === t.id);
+    const mcqDone = mcqs.filter(q => sciStore.done[q.id]).length;
+    const oeqDone = oeqs.filter(q => sciStore.done[q.id]).length;
+    return `<div class="topic-card">
+      <div class="topic-head">
+        <div><span style="font-size:20px; margin-right:6px;">${t.icon}</span><span class="topic-title">${t.name}</span><span class="topic-zh">${t.zh}</span></div>
+        <span style="font-size:11.5px; font-weight:800; color:#556b53; background:#f0fdf4; padding:3px 8px; border-radius:8px;">${curGrade}</span>
+      </div>
+      <div class="mode-btn-row">
+        <button class="start-mode-btn mcq" onclick="startTopic('${t.id}', 'mcq')">📝 MCQ 选择题<br><span style="font-size:11px; opacity:0.8;">${mcqDone}/${mcqs.length} done</span></button>
+        <button class="start-mode-btn oeq" onclick="startTopic('${t.id}', 'oeq')">✍️ OEQ 开放题<br><span style="font-size:11px; opacity:0.8;">${oeqDone}/${oeqs.length} done</span></button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function startTopic(topicId, mode) {
+  curMode = mode;
+  curList = (mode === 'mcq' ? SCI_MCQ_DB : SCI_OEQ_DB).filter(q => q.topic === topicId);
+  if (curList.length === 0) return alert('本专题题目正在补充中！');
+  curIdx = 0;
+  document.getElementById('dirView').style.display = 'none';
+  document.getElementById('quizView').style.display = 'block';
+  renderQuestion();
+}
+
+function exitQuiz() {
+  document.getElementById('quizView').style.display = 'none';
+  document.getElementById('dirView').style.display = 'block';
+  renderTopicList();
+}
+
+function renderQuestion() {
+  const q = curList[curIdx];
+  curSubmitted = false;
+  selectedOpt = -1;
+
+  document.getElementById('qHeaderTitle').innerText = `Question ${curIdx + 1} of ${curList.length} (${curMode.toUpperCase()})`;
+  document.getElementById('progSegments').innerHTML = curList.map((_, i) =>
+    `<div class="prog-seg ${i < curIdx ? 'done' : (i === curIdx ? 'current' : '')}"></div>`
+  ).join('');
+
+  const diagBox = document.getElementById('qDiagramBox');
+  if (q.svg && SVG_DIAGRAMS[q.svg]) {
+    diagBox.innerHTML = SVG_DIAGRAMS[q.svg];
+    diagBox.style.display = 'block';
+  } else {
+    diagBox.style.display = 'none';
+  }
+
+  document.getElementById('qText').innerText = q.q;
+  document.getElementById('fbPanel').style.display = 'none';
+  document.getElementById('mainActionBtn').innerText = 'Check Answer';
+
+  if (curMode === 'mcq') {
+    document.getElementById('mcqArea').style.display = 'block';
+    document.getElementById('oeqArea').style.display = 'none';
+    document.getElementById('mcqArea').innerHTML = q.opts.map((opt, idx) =>
+      `<button class="mcq-opt" id="mcqOpt_${idx}" onclick="selectMcq(${idx})"><span class="mcq-num">${idx + 1}</span><span>${opt}</span></button>`
+    ).join('');
+  } else {
+    document.getElementById('mcqArea').style.display = 'none';
+    document.getElementById('oeqArea').style.display = 'block';
+    const inp = document.getElementById('oeqInput');
+    inp.value = '';
+    inp.disabled = false;
+    setTimeout(() => inp.focus(), 100);
+  }
+}
+
+function selectMcq(idx) {
+  if (curSubmitted) return;
+  selectedOpt = idx;
+  document.querySelectorAll('.mcq-opt').forEach((b, i) => b.classList.toggle('selected', i === idx));
+}
+
+function handleMainAction() {
+  if (curSubmitted) {
+    if (curIdx + 1 < curList.length) {
+      curIdx += 1;
+      renderQuestion();
+    } else {
+      alert('🎉 太棒了！你完成了本专题的全部题目！');
+      exitQuiz();
+    }
+    return;
+  }
+
+  const q = curList[curIdx];
+  const fb = document.getElementById('fbPanel');
+
+  if (curMode === 'mcq') {
+    if (selectedOpt === -1) return alert('Please select an option first!');
+    curSubmitted = true;
+    const isOk = selectedOpt === q.ans;
+    document.querySelectorAll('.mcq-opt').forEach((b, i) => {
+      b.classList.remove('selected');
+      if (i === q.ans) b.classList.add('correct');
+      else if (i === selectedOpt && !isOk) b.classList.add('wrong');
+    });
+    fb.style.display = 'block';
+    fb.className = 'fb-panel ' + (isOk ? 'ok' : 'err');
+    fb.innerHTML = `<div style="font-weight:900; margin-bottom:6px;">${isOk ? '✅ Correct! (+1 ⭐)' : `❌ Not quite. The correct answer is ${q.ans + 1}.`}</div>
+      <div>${q.exp}</div>`;
+    if (isOk) {
+      sciStore.done[q.id] = true;
+      saveSciLocal();
+    }
+    recordSciAnswer(isOk ? 1 : 0);
+  } else {
+    const raw = document.getElementById('oeqInput').value.trim();
+    if (!raw) return alert('Please type your answer first!');
+    curSubmitted = true;
+    document.getElementById('oeqInput').disabled = true;
+
+    const lower = raw.toLowerCase();
+    const groups = q.keywords || [];
+    let hits = 0;
+    const chipsHtml = groups.map(grp => {
+      const matched = grp.some(k => lower.includes(k.toLowerCase()));
+      if (matched) hits += 1;
+      return `<span class="kw-chip ${matched ? 'kw-hit' : 'kw-miss'}">${matched ? '✓ ' : '✗ '}${grp[0]}</span>`;
+    }).join('');
+
+    const fullMarks = q.marks || 1;
+    const score = groups.length > 0 ? Math.round((hits / groups.length) * fullMarks) : 0;
+    const cls = score >= fullMarks ? 'ok' : (score > 0 ? 'partial' : 'err');
+    const title = score >= fullMarks ? `✅ Great job! (${score}/${fullMarks} · +2 ⭐)` : (score > 0 ? `🟡 Almost there! (${score}/${fullMarks} · +1 ⭐)` : `❌ Not quite (0/${fullMarks})`);
+
+    fb.style.display = 'block';
+    fb.className = 'fb-panel ' + cls;
+    fb.innerHTML = `
+      <div style="display:flex; justify-content:space-between; font-weight:900; margin-bottom:6px;">
+        <span>${title}</span>
+      </div>
+      <div style="margin-bottom:8px;"><strong>MOE Keywords Check:</strong><br>${chipsHtml}</div>
+      <div class="sub-section">
+        <div class="sub-section-title">SUGGESTED ANSWER</div>
+        <div>${q.suggested}</div>
+      </div>
+      <div class="sub-section">
+        <div class="sub-section-title">STEP-BY-STEP (${q.type})</div>
+        ${(q.steps || []).map((s, i) => `<div style="margin-top:4px;"><strong>${i + 1}.</strong> ${s}</div>`).join('')}
+      </div>
+    `;
+    if (score >= fullMarks) {
+      sciStore.done[q.id] = true;
+      saveSciLocal();
+    }
+    recordSciAnswer(score >= fullMarks ? 2 : (score > 0 ? 1 : 0));
+  }
+
+  document.getElementById('mainActionBtn').innerText = curIdx + 1 >= curList.length ? 'Finish Topic ✓' : 'Next >';
+}
+
+function openTutorModal() {
+  document.getElementById('tutorReply').innerText = "Which part of the question are you having trouble with? Tap a button below and let's work through it together!";
+  document.getElementById('tutorModal').style.display = 'flex';
+}
+
+function closeTutorModal() {
+  document.getElementById('tutorModal').style.display = 'none';
+}
+
+function tutorAsk(kind) {
+  const q = curList[curIdx];
+  if (!q) return;
+  const box = document.getElementById('tutorReply');
+  if (kind === 'hint') {
+    box.innerHTML = `💡 <strong>Hint:</strong> ${q.hint || 'Read the key words in the question carefully!'}`;
+  } else if (kind === 'keywords') {
+    if (q.keywords) {
+      box.innerHTML = `🔑 <strong>Key Science Words to include:</strong><br>` + q.keywords.map(g => `• <strong>${g.join(' / ')}</strong>`).join('<br>');
+    } else {
+      box.innerHTML = `🔑 <strong>Key Concept:</strong> ${q.exp}`;
+    }
+  } else {
+    if (q.steps) {
+      box.innerHTML = `📝 <strong>Step-by-step:</strong><br>` + q.steps.map((s, i) => `${i + 1}. ${s}`).join('<br>');
+    } else {
+      box.innerHTML = `📝 <strong>Explanation:</strong> ${q.exp}`;
+    }
+  }
+}
+
+setGrade('P4');
+</script>
+</body>
+</html>
